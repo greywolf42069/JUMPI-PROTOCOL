@@ -66,6 +66,45 @@ contract FalseReturnToken {
     }
 }
 
+// Legacy-style ERC-20: transfer methods intentionally return no data.
+contract NoReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external {
+        require(allowance[from][msg.sender] >= amount, "allowance");
+        require(balanceOf[from] >= amount, "balance");
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+    }
+
+    function transfer(address to, uint256 amount) external {
+        require(balanceOf[msg.sender] >= amount, "balance");
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+
+// Malformed ERC-20: transferFrom returns one byte instead of an ABI word.
+contract ShortReturnToken {
+    fallback() external {
+        assembly {
+            mstore(0x00, 1)
+            return(0x1f, 1)
+        }
+    }
+}
+
 // Helper contract that can receive ETH
 contract ETHReceiver {
     receive() external payable {}
@@ -1564,6 +1603,36 @@ contract JumpiProtocolTest is Test {
         );
 
         assertFalse(success, "router accepted ERC20 transferFrom returning false");
+    }
+
+    function test_security_eoaToken_reverts() public {
+        address eoaToken = address(0xBEEF);
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, eoaToken, bob, 1_000)
+        );
+        assertFalse(success, "router must reject token addresses without code");
+    }
+
+    function test_security_shortReturnData_reverts() public {
+        ShortReturnToken adversarial = new ShortReturnToken();
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(adversarial), bob, 1_000)
+        );
+        assertFalse(success, "router must reject truncated ERC20 return data");
+    }
+
+    function test_security_noReturnToken_remainsSupported() public {
+        NoReturnToken legacy = new NoReturnToken();
+        legacy.mint(alice, 1_000);
+        vm.prank(alice);
+        legacy.approve(address(protocol), 1_000);
+
+        vm.prank(alice);
+        assertTrue(protocol.routeToken(address(legacy), bob, 1_000));
+        assertEq(legacy.balanceOf(bob), 995);
+        assertEq(legacy.balanceOf(deployer), 5);
     }
 
     function test_security_feeMath_maxUint256_noIntermediateOverflow() public {
