@@ -1663,6 +1663,14 @@ contract JumpiProtocolTest is Test {
         assertFalse(success, "non-canonical address word must be rejected");
     }
 
+    function test_security_truncatedSetMaxFee_reverts() public {
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.setMaxFee.selector)
+        );
+        assertFalse(success, "truncated admin calldata must not clear the fee cap");
+    }
+
     function test_security_nonCanonicalBool_reverts() public {
         vm.prank(deployer);
         (bool success,) = address(protocol).call(
