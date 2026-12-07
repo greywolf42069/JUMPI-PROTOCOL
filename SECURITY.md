@@ -14,7 +14,7 @@ This is a source-level review, not a formal audit, not a deployment review, and 
 ## Findings
 
 ### JUMP-001 — ERC-20 calls accept false/malformed return values
-**Severity: High (integration correctness; conditional on token behavior)**
+**Severity: Medium (integration correctness; conditional on token behavior)**
 
 In `JumpiProtocol.huff`, both `transferFrom` calls in `routeToken` check only the EVM CALL success bit (`iszero fail jumpi`). They do not inspect `RETURNDATASIZE` or the returned ABI boolean. An ERC-20-like token can return ABI `false` without reverting; the router then emits `TokenRouted` and returns true even though the token reports failure. A token returning malformed data is also not distinguished.
 
@@ -28,7 +28,7 @@ The token and ETH fee paths calculate `amount * 50 / 10000` using EVM `MUL`, whi
 The ratio is exactly `1/200`, so `amount / 200` computes the same floor-rounded fee without an overflowing intermediate. Apply consistently to both token amount and `CALLVALUE` paths, then add boundary tests around the largest safe multiplication and `type(uint256).max`.
 
 ### JUMP-003 — ABI address words are not canonicalized
-**Severity: Medium (whitelist consistency / ABI correctness)**
+**Severity: Low (whitelist consistency / ABI correctness)**
 
 The dispatcher reads address arguments as full 256-bit words and checks only for zero. EVM CALL truncates a target address to 160 bits, while the whitelist mapping hashes the full calldata word. Consequently, a non-canonical address word with nonzero upper 96 bits can refer to the same low-160-bit token at the CALL boundary but a different whitelist key. Events and ABI address arguments can also carry non-canonical words.
 
