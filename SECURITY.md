@@ -55,6 +55,21 @@ The README describes routing "any ERC20" and the whitelist as protection against
 
 **Required remediation:** narrow documentation to explicitly supported token semantics. Explain that fee-on-transfer/rebasing/upgradeable tokens may be incompatible unless separately reviewed. Consider balance-delta checks only if the intended token model supports them; those checks are not universally compatible.
 
+### JUMP-007 — Documented EVM target does not match compiler support
+**Severity: Low (deployment compatibility / release documentation)**
+
+The README claims a Cancun target. The pinned Huff compiler's EVM version parser only recognizes `paris` and `shanghai`; unrecognized values silently fall back to its default, Shanghai. The checked-in initcode begins with `PUSH0` (`0x5f`), so the artifact requires Shanghai-or-later semantics, but there is no Cancun-specific code-generation guarantee.
+
+**Required remediation:** document Shanghai as the actual compiler target, pass `--evm-version shanghai` explicitly, and test deployment against the intended chain's hardfork configuration. Do not label the artifact Cancun-targeted unless a compiler that explicitly supports Cancun is adopted and its output is independently reviewed.
+
+
+### JUMP-008 — One global fee cap mixes ETH wei and token base units
+**Severity: Medium (economic semantics / user protection)**
+
+The same `MAX_FEE_SLOT` is applied to both ETH fees and ERC-20 fees. The README describes `maxFeeWei` as a wei-denominated cap, but ERC-20 amounts are denominated in each token's base units and can have different decimals. A value that caps an ETH fee in wei does not provide a meaningful or consistent cap for USDC-like 6-decimal assets, 18-decimal assets, or tokens with other decimal conventions. The global cap may be ineffective or unexpectedly restrictive depending on the token.
+
+**Required remediation:** decide and document the intended economics. Prefer a separate per-token raw-unit cap (mapping keyed by token) and an ETH wei cap, or explicitly remove the claim that one global cap is economically comparable across assets. Add tests using tokens with different decimals. Do not imply the existing global cap provides a uniform value-based maximum.
+
 ### JUMP-009 — Truncated ABI calldata can decode missing arguments as zero
 **Severity: Low (administrative configuration integrity)**
 
@@ -88,19 +103,3 @@ Twelve security regression tests are now present on the audit branch. They cover
 ## Release posture
 
 Do not describe this snapshot as audited or production-ready. The findings above are source-supported issues or release-evidence gaps, not proof of an exploitable deployed instance. No deployed address, chain, verified runtime bytecode, or live state was supplied in this review. Fixes should be made on a review branch, compiled from source, and validated against adversarial tests before merge or deployment.
-
-
-### JUMP-007 — Documented EVM target does not match compiler support
-**Severity: Low (deployment compatibility / release documentation)**
-
-The README claims a Cancun target. The pinned Huff compiler's EVM version parser only recognizes `paris` and `shanghai`; unrecognized values silently fall back to its default, Shanghai. The checked-in initcode begins with `PUSH0` (`0x5f`), so the artifact requires Shanghai-or-later semantics, but there is no Cancun-specific code-generation guarantee.
-
-**Required remediation:** document Shanghai as the actual compiler target, pass `--evm-version shanghai` explicitly, and test deployment against the intended chain's hardfork configuration. Do not label the artifact Cancun-targeted unless a compiler that explicitly supports Cancun is adopted and its output is independently reviewed.
-
-
-### JUMP-008 — One global fee cap mixes ETH wei and token base units
-**Severity: Medium (economic semantics / user protection)**
-
-The same `MAX_FEE_SLOT` is applied to both ETH fees and ERC-20 fees. The README describes `maxFeeWei` as a wei-denominated cap, but ERC-20 amounts are denominated in each token's base units and can have different decimals. A value that caps an ETH fee in wei does not provide a meaningful or consistent cap for USDC-like 6-decimal assets, 18-decimal assets, or tokens with other decimal conventions. The global cap may be ineffective or unexpectedly restrictive depending on the token.
-
-**Required remediation:** decide and document the intended economics. Prefer a separate per-token raw-unit cap (mapping keyed by token) and an ETH wei cap, or explicitly remove the claim that one global cap is economically comparable across assets. Add tests using tokens with different decimals. Do not imply the existing global cap provides a uniform value-based maximum.
