@@ -44,7 +44,7 @@ The dispatcher reads address arguments as full 256-bit words and checks only for
 ### JUMP-005 — Build/test provenance is not reproducible from the repository
 **Severity: Medium (release integrity)**
 
-The Foundry test deploys the checked-in `bytecode.txt`; it does not compile `JumpiProtocol.huff`. The repository has no build script or CI workflow demonstrating that this bytecode was produced from the current Huff source with the stated compiler version. `foundry.toml` points at `src`, but the source is at repository root; `.gitignore` excludes `lib/`, while the test imports `forge-std/Test.sol` and no dependency lock/vendor metadata is tracked.
+The Foundry test deploys the checked-in `bytecode.txt`; it does not compile `JumpiProtocol.huff` itself. The repository had no build script demonstrating source/artifact parity. The test imports `forge-std/Test.sol`, but the dependency is not vendored or pinned in the repository. A pinned bootstrap instruction and bytecode parity script have now been added on this audit branch; they still require an actual local run before the build is considered reproduced.
 
 **Required remediation:** add a pinned, documented build path that compiles Huff source, regenerates init/runtime bytecode, and compares the generated artifact with the checked-in artifact. Pin Foundry and forge-std, configure source/test paths intentionally, and run tests in CI. Until that exists, the 121-test claim is not evidence that the current Huff source was tested.
 
