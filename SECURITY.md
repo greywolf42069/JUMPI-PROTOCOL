@@ -73,7 +73,7 @@ The audit branch now rejects the router's own address as recipient in both `rout
 
 ## Adversarial regression tests added on the audit branch
 
-Ten security regression tests are now present on the audit branch. They cover false-return routing and sweeping, max-uint fee arithmetic, non-canonical token address words, non-canonical booleans, truncated `setMaxFee` calldata, EOA token rejection, short return data rejection, and successful no-return legacy-token routing, and rejection of router self-recipient routes. They have **not** been executed. The Solidity harness still deploys `bytecode.txt`, which has not been regenerated from the modified Huff source. No passing test result is claimed.
+Twelve security regression tests are now present on the audit branch. They cover false-return routing and sweeping, max-uint fee arithmetic, non-canonical token address words, non-canonical booleans, truncated `setMaxFee` calldata, EOA token rejection, short return data rejection, and successful no-return legacy-token routing, rejection of router self-recipient routes, short `balanceOf` data during sweep, and successful no-return token sweeping. They have **not** been executed. The Solidity harness still deploys `bytecode.txt`, which has not been regenerated from the modified Huff source. No passing test result is claimed.
 
 ## Additional test gaps to add
 
