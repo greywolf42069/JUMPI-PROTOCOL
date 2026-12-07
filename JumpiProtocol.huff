@@ -118,6 +118,7 @@
     // Guards: nonpayable, reentrancy, pause, whitelist, fee cap
     do_route_token:
         pop                                    // drop selector
+        0x64 calldatasize lt fail jumpi        // require all three ABI arguments
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi            // revert if ETH sent
@@ -252,6 +253,7 @@
     // Guards: reentrancy, pause, fee cap
     do_route_eth:
         pop                                    // drop selector
+        0x24 calldatasize lt fail jumpi        // require recipient argument
 
         // ─── Reentrancy guard ───
         [LOCK_SLOT] sload fail jumpi
@@ -354,6 +356,7 @@
     // NO pause check — emergency withdraw capability
     do_sweep_token:
         pop
+        0x24 calldatasize lt fail jumpi        // require token argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -413,6 +416,7 @@
     // ═══════════════ setPaused (admin) ═══════════════
     do_set_paused:
         pop
+        0x24 calldatasize lt fail jumpi        // require bool argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -432,6 +436,7 @@
     // ═══════════════ setWhitelistEnabled (admin) ═══════════════
     do_set_whitelist_enabled:
         pop
+        0x24 calldatasize lt fail jumpi        // require bool argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -453,6 +458,7 @@
     //   0x04: token | 0x24: status (0 or 1)
     do_whitelist_token:
         pop
+        0x44 calldatasize lt fail jumpi        // require address and bool arguments
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -486,6 +492,7 @@
     // ═══════════════ setMaxFee (admin) ═══════════════
     do_set_max_fee:
         pop
+        0x24 calldatasize lt fail jumpi        // require maxFee argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -527,6 +534,7 @@
 
     do_is_whitelisted:
         pop
+        0x24 calldatasize lt fail jumpi        // require token argument
         callvalue fail jumpi
         0x04 calldataload
         0x00 mstore
