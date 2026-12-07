@@ -131,8 +131,11 @@
 
         // ─── Load & validate params via raw offsets ───
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr iszero fail jumpi        // reject non-canonical address high bits
         dup1 iszero fail jumpi
+        dup1 extcodesize iszero fail jumpi    // reject EOAs / empty accounts
         0x24 calldataload                      // [to, token]
+        dup1 0xa0 shr iszero fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
         0x44 calldataload                      // [amount, to, token]
         dup1 iszero fail jumpi
@@ -187,6 +190,16 @@
         dup9                                   // token (pos: 5+4=9)
         gas call                               // [success, net, effective_fee, to, token]
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted for deployed token code;
+        // non-empty data must contain a canonical ABI true word.
+        returndatasize dup1 iszero rt_tf1_empty jumpi
+        0x20 lt fail jumpi
+        pop
+        0x80 mload 0x01 eq iszero fail jumpi
+        jump rt_tf1_done
+        rt_tf1_empty:
+        pop
+        rt_tf1_done:
 
         // ─── Call 2: transferFrom(caller, feeRecipient, effective_fee) — skip if fee == 0 ───
         // Stack: [net, effective_fee, to, token]
@@ -201,6 +214,16 @@
         dup9                                   // token (pos 9)
         gas call
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted for deployed token code;
+        // non-empty data must contain a canonical ABI true word.
+        returndatasize dup1 iszero rt_tf2_empty jumpi
+        0x20 lt fail jumpi
+        pop
+        0x80 mload 0x01 eq iszero fail jumpi
+        jump rt_tf2_done
+        rt_tf2_empty:
+        pop
+        rt_tf2_done:
         // Stack: [net, effective_fee, to, token]
 
         rt_skip_fee:
@@ -338,7 +361,9 @@
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
 
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr iszero fail jumpi        // reject non-canonical address
         dup1 iszero fail jumpi
+        dup1 extcodesize iszero fail jumpi    // token must be deployed code
 
         // ─── Call balanceOf(address(this)) ───
         0x70a08231 0xe0 shl 0x00 mstore        // balanceOf selector
@@ -347,6 +372,7 @@
         dup5                                   // [token] (pos 5)
         gas staticcall                         // [success, token]
         iszero fail jumpi
+        0x20 returndatasize lt fail jumpi      // balanceOf must return at least one ABI word
         // Stack: [token]
 
         0x80 mload                             // [balance, token]
@@ -362,6 +388,15 @@
         dup7                                   // [token] (pos 7)
         gas call                               // [success, balance, token]
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted; non-empty must be ABI true.
+        returndatasize dup1 iszero st_empty jumpi
+        0x20 lt fail jumpi
+        pop
+        0x80 mload 0x01 eq iszero fail jumpi
+        jump st_done
+        st_empty:
+        pop
+        st_done:
         // Stack: [balance, token]
 
         // Emit Swept(token, amount)
