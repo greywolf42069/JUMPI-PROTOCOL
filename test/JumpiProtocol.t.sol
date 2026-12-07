@@ -702,24 +702,24 @@ contract JumpiProtocolTest is Test {
 
     function test_feeMath_exact05percent() public pure {
         uint256 amount = 1_000_000;
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         assertEq(fee, 5000);
     }
 
     function test_feeMath_roundDown() public pure {
-        assertEq(uint256(201) * 50 / 10000, uint256(1));
-        assertEq(uint256(399) * 50 / 10000, uint256(1));
+        assertEq(uint256(201) / 200, uint256(1));
+        assertEq(uint256(399) / 200, uint256(1));
     }
 
     function test_feeMath_zeroFeeForTinyAmount() public pure {
-        assertEq(uint256(199) * 50 / 10000, uint256(0));
-        assertEq(uint256(100) * 50 / 10000, uint256(0));
-        assertEq(uint256(1) * 50 / 10000, uint256(0));
+        assertEq(uint256(199) / 200, uint256(0));
+        assertEq(uint256(100) / 200, uint256(0));
+        assertEq(uint256(1) / 200, uint256(0));
     }
 
     function test_feeMath_netPlusFeeEqualsAmount() public pure {
         uint256 amount = 123456789;
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         uint256 net = amount - fee;
         assertEq(net + fee, amount);
     }
@@ -735,15 +735,15 @@ contract JumpiProtocolTest is Test {
     }
 
     function test_feeMath_largeAmount() public pure {
-        assertEq(uint256(1e18) * 50 / 10000, uint256(5e15));
-        assertEq(uint256(100e18) * 50 / 10000, uint256(5e17));
+        assertEq(uint256(1e18) / 200, uint256(5e15));
+        assertEq(uint256(100e18) / 200, uint256(5e17));
     }
 
     // ═══════════════ FUZZ TESTS (6) ═══════════════
 
     function test_fuzz_routeToken(uint256 amount) public {
         amount = bound(amount, 1, 500_000e18);
-        uint256 expectedFee = amount * 50 / 10000;
+        uint256 expectedFee = amount / 200;
         uint256 expectedNet = amount - expectedFee;
         uint256 bobBefore = token.balanceOf(bob);
         uint256 deployerBefore = token.balanceOf(deployer);
@@ -757,7 +757,7 @@ contract JumpiProtocolTest is Test {
 
     function test_fuzz_routeETH(uint256 amount) public {
         amount = bound(amount, 1, 500 ether);
-        uint256 expectedFee = amount * 50 / 10000;
+        uint256 expectedFee = amount / 200;
         uint256 expectedNet = amount - expectedFee;
         uint256 bobBefore = bob.balance;
 
@@ -770,15 +770,15 @@ contract JumpiProtocolTest is Test {
 
     function test_fuzz_feePlusNetEqualsAmount(uint256 amount) public pure {
         amount = bound(amount, 1, type(uint128).max);
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         uint256 net = amount - fee;
         assertEq(net + fee, amount);
     }
 
     function test_fuzz_feeNeverExceedsHalfPercent(uint256 amount) public pure {
         amount = bound(amount, 200, type(uint128).max);
-        uint256 fee = amount * 50 / 10000;
-        assertTrue(fee * 10000 <= amount * 50);
+        uint256 fee = amount / 200;
+        assertTrue(fee <= amount / 200);
     }
 
     function test_fuzz_multipleRoutes(uint8 count) public {
@@ -1563,7 +1563,7 @@ contract JumpiProtocolTest is Test {
         // Before this fix, routing amounts < 200 would call transferFrom(caller, feeRecipient, 0)
         // and revert. Now the second call is skipped entirely.
         ZeroRevertToken zrt = new ZeroRevertToken();
-        uint256 amount = 199; // fee = 199 * 50 / 10000 = 0
+        uint256 amount = 199; // fee = floor(199 / 200) = 0
         zrt.mint(alice, amount);
         vm.prank(alice);
         zrt.approve(address(protocol), type(uint256).max);
