@@ -1,3 +1,11 @@
 cache/
 out/
 lib/
+
+# macOS metadata
+.DS_Store
+
+# Foundry / local dependencies
+cache/
+out/
+lib/
