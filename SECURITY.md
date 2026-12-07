@@ -55,7 +55,11 @@ The README describes routing "any ERC20" and the whitelist as protection against
 
 **Required remediation:** narrow documentation to explicitly supported token semantics. Explain that fee-on-transfer/rebasing/upgradeable tokens may be incompatible unless separately reviewed. Consider balance-delta checks only if the intended token model supports them; those checks are not universally compatible.
 
-## Test gaps to add
+## Adversarial regression tests added on the audit branch
+
+Four regression tests and a purpose-built false-return ERC-20 mock have been added to `test/JumpiProtocol.t.sol` for false-return handling, max-uint fee arithmetic, non-canonical address words, and non-canonical boolean arguments. They have **not** been executed in this environment. They are expected to fail against the current checked-in bytecode until the corresponding Huff fixes are implemented and the deployment artifact is regenerated. No passing test result is claimed.
+
+## Additional test gaps to add
 
 - False-return, empty-return, short-return, malformed-return, and reverting ERC-20s.
 - Token amount arithmetic at 199, 200, 201, multiplication boundary, and max uint256.
