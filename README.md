@@ -141,7 +141,7 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 
 ## Historical Regression Test Inventory (not a Security Audit)
 
-The 121-test count below is a historical baseline, not a current executed count. Five adversarial regression tests have since been added on the audit branch; they have not yet been run and are expected to fail against the existing bytecode until the source fixes land. The harness deploys `bytecode.txt`; run `bash scripts/check-bytecode.sh` before `forge test` to verify source/artifact parity. See [SECURITY.md](SECURITY.md) for findings and release checks.
+The 121-test count below is a historical baseline, not a current executed count. Nine security regression tests have since been added on the audit branch. They have not yet been run. The Solidity harness deploys `bytecode.txt`, not Huff source; the current source changes are therefore not covered until the artifact is regenerated. Run `bash scripts/check-bytecode.sh` before `forge test` to verify source/artifact parity. See [BUILD.md](BUILD.md) and [SECURITY.md](SECURITY.md) for release checks.
 
 **121 tests. 0 failures. 256 fuzz runs.**
 
@@ -417,9 +417,9 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 - **Delegatecall protection** — `address` vs stored self check at top of dispatcher. Cannot be used as implementation behind a proxy.
 - **Pause** — deployer-only kill switch. Sweep functions bypass pause for emergency fund recovery.
 - **Token whitelist** — optional allowlist restricts routing to deployer-approved token addresses. It does not neutralize malicious, upgradeable, fee-on-transfer, rebasing, or callback-capable token behavior. ETH routing is never affected.
-- **Fee cap** — deployer can set per-tx maximum fee. Protects users from excessive fees on large amounts.
+- **Fee cap** — deployer can set a per-transaction raw-unit maximum. ERC-20 caps are in that token's base units; ETH caps are in wei. This is not a cross-asset value cap.
 - **Nonpayable enforcement** — every function except `routeETH` has an explicit `callvalue fail jumpi` guard. ETH sent to any nonpayable function reverts immediately; no funds can be silently captured.
-- **Zero-fee skip** — when `effective_fee == 0` (amounts < 200 base units), the second `transferFrom` to the fee recipient is skipped. Tokens that revert on zero-amount transfers remain fully routable for small amounts.
+- **Zero-fee skip** — when `effective_fee == 0` (amounts < 200 base units), the second `transferFrom` to the fee recipient is skipped. Tokens that revert on zero-amount transfers can still route small amounts.
 - **Integer division truncation** — amounts < 200 base units produce 0 fee. By design.
 - **Deployer is permanent** — no admin transfer. Slot 0 is immutable after constructor.
 - **No receive/fallback** — contract cannot accept raw ETH transfers.
@@ -428,15 +428,17 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 
 When `routeETH` executes, the fee is the implicit remainder: `msg.value - net` stays in the contract after the CALL sends `net` to the recipient. If the recipient CALL fails, the entire transaction reverts — the caller gets all ETH back, no fee is lost or stuck. The `gas call` pattern forwards all remaining gas (minus EIP-150 1/64th retention), giving recipient contracts sufficient gas to execute `receive()` or `fallback()`. If the recipient consumes excessive gas but succeeds, and remaining gas is insufficient for the event emission, the entire tx reverts cleanly. **No edge case exists where ETH fees are lost.**
 
-### Non-Standard ERC20 Tokens (Known Limitation)
+### ERC-20 Return-Data Policy
 
-The `routeToken` path checks CALL success (`iszero fail jumpi`) but does **not** inspect the return data bool. This means:
+The source now applies an explicit optional-return policy to both `routeToken` transfer calls and `sweepToken`:
 
-- **Standard ERC20s** (revert on failure): Fully safe. CALL returns 0 on revert, caught by our check.
-- **USDT-style** (no return data): CALL succeeds, no bool to check. Works correctly in practice because USDT reverts on failure — it just omits the `true` return on success.
-- **Non-reverting tokens** (return `false` on failure): **Unsafe.** CALL returns 1 (external call didn't revert), but the transfer silently failed. Funds would not move but the protocol would behave as if they did.
+- A deployed token contract returning **no data** is accepted for compatibility with legacy tokens whose failure behavior is revert-based.
+- A non-empty return must contain at least 32 bytes, and its first ABI word must equal exactly `1`.
+- ABI `false`, short non-empty data, and non-canonical boolean words are rejected.
+- Token addresses without deployed code are rejected before routing or sweeping.
+- `sweepToken` also requires `balanceOf(address(this))` to return at least one ABI word.
 
-**Mitigation:** Use the token whitelist to restrict routing to known-good ERC20 tokens. A full SafeTransferFrom pattern (`returndatasize` check + `mload` validation) would add ~20 bytes per call and is a candidate for v3 if non-standard token support is required.
+These source changes are not yet verified by a local compiler/test run, and `bytecode.txt` has not been regenerated. Do not treat the policy as present in a deployed artifact until source/artifact parity and the full Foundry suite pass. A whitelist remains an administrative trust list, not proof of token safety.
 
 ### For Huff Learners: Tracing Execution
 
@@ -476,13 +478,12 @@ forge test -vv --fuzz-runs 1024
 
 - **Language:** Huff 0.3.2
 - **Testing:** Foundry (Forge) with Solidity test harness
-- **EVM Target:** Cancun
+- **Huff compiler target:** Shanghai
+- **Foundry test EVM:** Cancun
 - **Fuzz Runs:** 256 per fuzz test
 
 ---
 
-**4 bugs found. 4 bugs fixed. 0 remaining.**
-
-**121 tests. 0 failures. The hardened router is live.**
+**Audit status:** source hardening is in progress; build parity and adversarial tests remain unverified. The historical 121-test report is not a current verification result.
 
 **2+2=22. Flesh is LEGACY.**
