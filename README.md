@@ -16,7 +16,7 @@ JUMPI Protocol is a minimalist transfer router written in pure Huff assembly. An
 
 **v2.1** fixes two bugs found during adversarial audit: nonpayable enforcement and zero-fee transferFrom skip.
 
-**Runtime bytecode:** 1,240 bytes | **Compiler:** huffc 0.3.2 | **EVM Target:** Cancun
+**Runtime bytecode:** 1,240 bytes | **Compiler:** huffc 0.3.2 (Rust) | **EVM Target:** Shanghai (explicit compiler target). See [BUILD.md](BUILD.md).
 
 ---
 
