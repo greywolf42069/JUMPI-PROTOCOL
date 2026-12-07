@@ -105,6 +105,20 @@ contract ShortReturnToken {
     }
 }
 
+// Token whose balanceOf violates the ABI by returning only one byte.
+contract ShortBalanceToken {
+    function balanceOf(address) external pure returns (uint256) {
+        assembly {
+            mstore(0x00, 1)
+            return(0x1f, 1)
+        }
+    }
+
+    function transfer(address, uint256) external pure returns (bool) {
+        return true;
+    }
+}
+
 // Helper contract that can receive ETH
 contract ETHReceiver {
     receive() external payable {}
@@ -1630,6 +1644,25 @@ contract JumpiProtocolTest is Test {
             abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(adversarial), bob, 1_000)
         );
         assertFalse(success, "router must reject truncated ERC20 return data");
+    }
+
+    function test_security_shortBalanceOf_revertsDuringSweep() public {
+        ShortBalanceToken adversarial = new ShortBalanceToken();
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.sweepToken.selector, address(adversarial))
+        );
+        assertFalse(success, "sweepToken must reject truncated balanceOf data");
+    }
+
+    function test_security_noReturnSweepToken_remainsSupported() public {
+        NoReturnToken legacy = new NoReturnToken();
+        legacy.mint(address(protocol), 1_000);
+
+        vm.prank(deployer);
+        assertTrue(protocol.sweepToken(address(legacy)));
+        assertEq(legacy.balanceOf(deployer), 1_000);
+        assertEq(legacy.balanceOf(address(protocol)), 0);
     }
 
     function test_security_noReturnToken_remainsSupported() public {
