@@ -57,7 +57,7 @@ The README describes routing "any ERC20" and the whitelist as protection against
 
 ## Adversarial regression tests added on the audit branch
 
-Four regression tests and a purpose-built false-return ERC-20 mock have been added to `test/JumpiProtocol.t.sol` for false-return handling, max-uint fee arithmetic, non-canonical address words, and non-canonical boolean arguments. They have **not** been executed in this environment. They are expected to fail against the current checked-in bytecode until the corresponding Huff fixes are implemented and the deployment artifact is regenerated. No passing test result is claimed.
+Five regression tests and a purpose-built false-return ERC-20 mock have been added to `test/JumpiProtocol.t.sol` for false-return handling in both routing and sweeping, max-uint fee arithmetic, non-canonical address words, and non-canonical boolean arguments. They have **not** been executed in this environment. They are expected to fail against the current checked-in bytecode until the corresponding Huff fixes are implemented and the deployment artifact is regenerated. No passing test result is claimed.
 
 ## Additional test gaps to add
 
