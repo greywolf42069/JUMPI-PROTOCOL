@@ -1545,4 +1545,57 @@ contract JumpiProtocolTest is Test {
         assertEq(address(rejecter).balance, 0);  // nothing sent to rejecter
         assertEq(address(protocol).balance, 0);  // no ETH stuck in protocol
     }
+
+    // ═══════════════ SECURITY REGRESSION TESTS (expected red until source/artifact fix) ═══════════════
+
+    function test_security_falseReturnToken_mustRevert() public {
+        FalseReturnToken adversarial = new FalseReturnToken();
+        adversarial.mint(alice, 1_000);
+        vm.prank(alice);
+        adversarial.approve(address(protocol), 1_000);
+
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(adversarial), bob, 1_000)
+        );
+
+        assertFalse(success, "router accepted ERC20 transferFrom returning false");
+    }
+
+    function test_security_feeMath_maxUint256_noIntermediateOverflow() public {
+        uint256 amount = type(uint256).max;
+        MockERC20 hugeToken = new MockERC20();
+        hugeToken.mint(alice, amount);
+        vm.prank(alice);
+        hugeToken.approve(address(protocol), type(uint256).max);
+
+        vm.prank(alice);
+        protocol.routeToken(address(hugeToken), bob, amount);
+
+        assertEq(hugeToken.balanceOf(deployer), amount / 200, "fee must equal floor(amount / 200)");
+        assertEq(hugeToken.balanceOf(bob), amount - (amount / 200), "net must conserve the amount");
+    }
+
+    function test_security_nonCanonicalTokenAddress_reverts() public {
+        bytes memory payload = abi.encodeWithSelector(
+            IJumpiProtocol.routeToken.selector, address(token), bob, 1_000
+        );
+        assembly {
+            let tokenWord := mload(add(payload, 0x24))
+            mstore(add(payload, 0x24), or(tokenWord, shl(160, 1)))
+        }
+
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(payload);
+        assertFalse(success, "non-canonical address word must be rejected");
+    }
+
+    function test_security_nonCanonicalBool_reverts() public {
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.setPaused.selector, uint256(2))
+        );
+        assertFalse(success, "ABI bool values other than 0 or 1 must be rejected");
+    }
+
 }
