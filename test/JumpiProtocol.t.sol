@@ -42,6 +42,83 @@ contract MockERC20 {
     }
 }
 
+
+// Adversarial ERC20: returns ABI false without reverting or transferring.
+contract FalseReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address, address, uint256) external pure returns (bool) {
+        return false;
+    }
+
+    function transfer(address, uint256) external pure returns (bool) {
+        return false;
+    }
+}
+
+// Legacy-style ERC-20: transfer methods intentionally return no data.
+contract NoReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external {
+        require(allowance[from][msg.sender] >= amount, "allowance");
+        require(balanceOf[from] >= amount, "balance");
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+    }
+
+    function transfer(address to, uint256 amount) external {
+        require(balanceOf[msg.sender] >= amount, "balance");
+        balanceOf[msg.sender] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+
+// Malformed ERC-20: transferFrom returns one byte instead of an ABI word.
+contract ShortReturnToken {
+    fallback() external {
+        assembly {
+            mstore(0x00, 1)
+            return(0x1f, 1)
+        }
+    }
+}
+
+// Token whose balanceOf violates the ABI by returning only one byte.
+contract ShortBalanceToken {
+    function balanceOf(address) external pure returns (uint256) {
+        assembly {
+            mstore(0x00, 1)
+            return(0x1f, 1)
+        }
+    }
+
+    function transfer(address, uint256) external pure returns (bool) {
+        return true;
+    }
+}
+
 // Helper contract that can receive ETH
 contract ETHReceiver {
     receive() external payable {}
@@ -625,24 +702,24 @@ contract JumpiProtocolTest is Test {
 
     function test_feeMath_exact05percent() public pure {
         uint256 amount = 1_000_000;
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         assertEq(fee, 5000);
     }
 
     function test_feeMath_roundDown() public pure {
-        assertEq(uint256(201) * 50 / 10000, uint256(1));
-        assertEq(uint256(399) * 50 / 10000, uint256(1));
+        assertEq(uint256(201) / 200, uint256(1));
+        assertEq(uint256(399) / 200, uint256(1));
     }
 
     function test_feeMath_zeroFeeForTinyAmount() public pure {
-        assertEq(uint256(199) * 50 / 10000, uint256(0));
-        assertEq(uint256(100) * 50 / 10000, uint256(0));
-        assertEq(uint256(1) * 50 / 10000, uint256(0));
+        assertEq(uint256(199) / 200, uint256(0));
+        assertEq(uint256(100) / 200, uint256(0));
+        assertEq(uint256(1) / 200, uint256(0));
     }
 
     function test_feeMath_netPlusFeeEqualsAmount() public pure {
         uint256 amount = 123456789;
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         uint256 net = amount - fee;
         assertEq(net + fee, amount);
     }
@@ -658,15 +735,15 @@ contract JumpiProtocolTest is Test {
     }
 
     function test_feeMath_largeAmount() public pure {
-        assertEq(uint256(1e18) * 50 / 10000, uint256(5e15));
-        assertEq(uint256(100e18) * 50 / 10000, uint256(5e17));
+        assertEq(uint256(1e18) / 200, uint256(5e15));
+        assertEq(uint256(100e18) / 200, uint256(5e17));
     }
 
     // ═══════════════ FUZZ TESTS (6) ═══════════════
 
     function test_fuzz_routeToken(uint256 amount) public {
         amount = bound(amount, 1, 500_000e18);
-        uint256 expectedFee = amount * 50 / 10000;
+        uint256 expectedFee = amount / 200;
         uint256 expectedNet = amount - expectedFee;
         uint256 bobBefore = token.balanceOf(bob);
         uint256 deployerBefore = token.balanceOf(deployer);
@@ -680,7 +757,7 @@ contract JumpiProtocolTest is Test {
 
     function test_fuzz_routeETH(uint256 amount) public {
         amount = bound(amount, 1, 500 ether);
-        uint256 expectedFee = amount * 50 / 10000;
+        uint256 expectedFee = amount / 200;
         uint256 expectedNet = amount - expectedFee;
         uint256 bobBefore = bob.balance;
 
@@ -693,15 +770,15 @@ contract JumpiProtocolTest is Test {
 
     function test_fuzz_feePlusNetEqualsAmount(uint256 amount) public pure {
         amount = bound(amount, 1, type(uint128).max);
-        uint256 fee = amount * 50 / 10000;
+        uint256 fee = amount / 200;
         uint256 net = amount - fee;
         assertEq(net + fee, amount);
     }
 
     function test_fuzz_feeNeverExceedsHalfPercent(uint256 amount) public pure {
         amount = bound(amount, 200, type(uint128).max);
-        uint256 fee = amount * 50 / 10000;
-        assertTrue(fee * 10000 <= amount * 50);
+        uint256 fee = amount / 200;
+        assertTrue(fee <= amount / 200);
     }
 
     function test_fuzz_multipleRoutes(uint8 count) public {
@@ -1486,7 +1563,7 @@ contract JumpiProtocolTest is Test {
         // Before this fix, routing amounts < 200 would call transferFrom(caller, feeRecipient, 0)
         // and revert. Now the second call is skipped entirely.
         ZeroRevertToken zrt = new ZeroRevertToken();
-        uint256 amount = 199; // fee = 199 * 50 / 10000 = 0
+        uint256 amount = 199; // fee = floor(199 / 200) = 0
         zrt.mint(alice, amount);
         vm.prank(alice);
         zrt.approve(address(protocol), type(uint256).max);
@@ -1525,4 +1602,137 @@ contract JumpiProtocolTest is Test {
         assertEq(address(rejecter).balance, 0);  // nothing sent to rejecter
         assertEq(address(protocol).balance, 0);  // no ETH stuck in protocol
     }
+
+    // ═══════════════ SECURITY REGRESSION TESTS (expected red until source/artifact fix) ═══════════════
+
+    function test_security_falseReturnToken_mustRevert() public {
+        FalseReturnToken adversarial = new FalseReturnToken();
+        adversarial.mint(alice, 1_000);
+        vm.prank(alice);
+        adversarial.approve(address(protocol), 1_000);
+
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(adversarial), bob, 1_000)
+        );
+
+        assertFalse(success, "router accepted ERC20 transferFrom returning false");
+    }
+
+    function test_security_routeTokenToRouter_reverts() public {
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(token), address(protocol), 1_000)
+        );
+        assertFalse(success, "router must not accept itself as token recipient");
+        assertEq(token.balanceOf(address(protocol)), 0);
+    }
+
+    function test_security_eoaToken_reverts() public {
+        address eoaToken = address(0xBEEF);
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, eoaToken, bob, 1_000)
+        );
+        assertFalse(success, "router must reject token addresses without code");
+    }
+
+    function test_security_shortReturnData_reverts() public {
+        ShortReturnToken adversarial = new ShortReturnToken();
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(adversarial), bob, 1_000)
+        );
+        assertFalse(success, "router must reject truncated ERC20 return data");
+    }
+
+    function test_security_shortBalanceOf_revertsDuringSweep() public {
+        ShortBalanceToken adversarial = new ShortBalanceToken();
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.sweepToken.selector, address(adversarial))
+        );
+        assertFalse(success, "sweepToken must reject truncated balanceOf data");
+    }
+
+    function test_security_noReturnSweepToken_remainsSupported() public {
+        NoReturnToken legacy = new NoReturnToken();
+        legacy.mint(address(protocol), 1_000);
+
+        vm.prank(deployer);
+        assertTrue(protocol.sweepToken(address(legacy)));
+        assertEq(legacy.balanceOf(deployer), 1_000);
+        assertEq(legacy.balanceOf(address(protocol)), 0);
+    }
+
+    function test_security_noReturnToken_remainsSupported() public {
+        NoReturnToken legacy = new NoReturnToken();
+        legacy.mint(alice, 1_000);
+        vm.prank(alice);
+        legacy.approve(address(protocol), 1_000);
+
+        vm.prank(alice);
+        assertTrue(protocol.routeToken(address(legacy), bob, 1_000));
+        assertEq(legacy.balanceOf(bob), 995);
+        assertEq(legacy.balanceOf(deployer), 5);
+    }
+
+    function test_security_feeMath_maxUint256_noIntermediateOverflow() public {
+        uint256 amount = type(uint256).max;
+        MockERC20 hugeToken = new MockERC20();
+        hugeToken.mint(alice, amount);
+        vm.prank(alice);
+        hugeToken.approve(address(protocol), type(uint256).max);
+
+        vm.prank(alice);
+        protocol.routeToken(address(hugeToken), bob, amount);
+
+        assertEq(hugeToken.balanceOf(deployer), amount / 200, "fee must equal floor(amount / 200)");
+        assertEq(hugeToken.balanceOf(bob), amount - (amount / 200), "net must conserve the amount");
+    }
+
+    function test_security_nonCanonicalTokenAddress_reverts() public {
+        bytes memory payload = abi.encodeWithSelector(
+            IJumpiProtocol.routeToken.selector, address(token), bob, 1_000
+        );
+        assembly {
+            let tokenWord := mload(add(payload, 0x24))
+            mstore(add(payload, 0x24), or(tokenWord, shl(160, 1)))
+        }
+
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(payload);
+        assertFalse(success, "non-canonical address word must be rejected");
+    }
+
+    function test_security_truncatedSetMaxFee_reverts() public {
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.setMaxFee.selector)
+        );
+        assertFalse(success, "truncated admin calldata must not clear the fee cap");
+    }
+
+    function test_security_nonCanonicalBool_reverts() public {
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.setPaused.selector, uint256(2))
+        );
+        assertFalse(success, "ABI bool values other than 0 or 1 must be rejected");
+    }
+
+
+    function test_security_falseReturnSweepToken_mustRevert() public {
+        FalseReturnToken adversarial = new FalseReturnToken();
+        adversarial.mint(address(protocol), 1_000);
+
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.sweepToken.selector, address(adversarial))
+        );
+
+        assertFalse(success, "sweepToken accepted ERC20 transfer returning false");
+        assertEq(adversarial.balanceOf(address(protocol)), 1_000, "failed sweep must not report success");
+    }
+
 }

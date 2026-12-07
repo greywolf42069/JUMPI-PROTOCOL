@@ -11,7 +11,7 @@
 // Slot 0x00: feeRecipient (deployer address, immutable after constructor)
 // Slot 0x01: paused (0 = active, 1 = paused)
 // Slot 0x02: reentrancy lock (0 = unlocked, 1 = locked)
-// Slot 0x03: maxFeeWei (maximum fee per tx in wei, 0 = no cap)
+// Slot 0x03: maxFee (maximum raw fee units per tx; ETH wei / ERC-20 base units; 0 = no cap)
 // Slot 0x04: whitelistEnabled (0 = all tokens allowed, 1 = whitelist only)
 // Slot 0x05: self (contract address, for delegatecall guard)
 // Mapping root 0x06: tokenWhitelist[token] => bool (0/1)
@@ -25,10 +25,9 @@
 #define constant WHITELIST_MAPPING_SLOT  = 0x06
 
 // Fee: 50 basis points = 0.5%
-// fee = amount * 50 / 10000
-// Minimum fee-bearing amount: 200 wei (below this, fee rounds to 0)
+// fee = floor(amount / 200); exact 0.5% without intermediate overflow
+// Minimum fee-bearing amount: 200 base units (wei for ETH; token units for ERC-20)
 #define constant FEE_BPS = 0x32
-#define constant BPS_DENOMINATOR = 0x2710
 
 // ══════════════════════════════════════════════════════════════
 // FUNCTION SIGNATURES
@@ -119,6 +118,7 @@
     // Guards: nonpayable, reentrancy, pause, whitelist, fee cap
     do_route_token:
         pop                                    // drop selector
+        0x64 calldatasize lt fail jumpi        // require all three ABI arguments
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi            // revert if ETH sent
@@ -132,9 +132,13 @@
 
         // ─── Load & validate params via raw offsets ───
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr fail jumpi        // reject non-canonical address high bits
         dup1 iszero fail jumpi
+        dup1 extcodesize iszero fail jumpi    // reject EOAs / empty accounts
         0x24 calldataload                      // [to, token]
+        dup1 0xa0 shr fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
+        dup1 address eq fail jumpi             // do not strand tokens at the router itself
         0x44 calldataload                      // [amount, to, token]
         dup1 iszero fail jumpi
 
@@ -152,10 +156,9 @@
         rt_skip_wl:
         // Stack: [amount, to, token]
 
-        // ─── Compute fee = amount * FEE_BPS / BPS_DENOMINATOR ───
+        // ─── Compute fee = floor(amount / 200) ───
         dup1                                   // [amount, amount, to, token]
-        [FEE_BPS] mul                          // [amount*50, amount, to, token]
-        [BPS_DENOMINATOR] swap1 div            // [fee, amount, to, token]
+        0xc8 swap1 div                         // [floor(amount / 200), amount, to, token]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, amount, to, token]
@@ -189,6 +192,15 @@
         dup9                                   // token (pos: 5+4=9)
         gas call                               // [success, net, effective_fee, to, token]
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted for deployed token code;
+        // non-empty data must contain a canonical ABI true word.
+        returndatasize dup1 iszero rt_tf1_empty jumpi
+        0x20 swap1 lt fail jumpi
+        0x80 mload 0x01 eq iszero fail jumpi
+        rt_tf1_done jump
+        rt_tf1_empty:
+        pop
+        rt_tf1_done:
 
         // ─── Call 2: transferFrom(caller, feeRecipient, effective_fee) — skip if fee == 0 ───
         // Stack: [net, effective_fee, to, token]
@@ -203,6 +215,15 @@
         dup9                                   // token (pos 9)
         gas call
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted for deployed token code;
+        // non-empty data must contain a canonical ABI true word.
+        returndatasize dup1 iszero rt_tf2_empty jumpi
+        0x20 swap1 lt fail jumpi
+        0x80 mload 0x01 eq iszero fail jumpi
+        rt_tf2_done jump
+        rt_tf2_empty:
+        pop
+        rt_tf2_done:
         // Stack: [net, effective_fee, to, token]
 
         rt_skip_fee:
@@ -231,6 +252,7 @@
     // Guards: reentrancy, pause, fee cap
     do_route_eth:
         pop                                    // drop selector
+        0x24 calldatasize lt fail jumpi        // require recipient argument
 
         // ─── Reentrancy guard ───
         [LOCK_SLOT] sload fail jumpi
@@ -240,15 +262,16 @@
         [PAUSED_SLOT] sload fail jumpi
 
         0x04 calldataload                      // [to]
+        dup1 0xa0 shr fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
+        dup1 address eq fail jumpi             // self-recipient has no receive/fallback path
         callvalue iszero fail jumpi            // must send ETH
         // Stack: [to]
 
-        // ─── Compute fee = callvalue * 50 / 10000 ───
+        // ─── Compute fee = floor(callvalue / 200) ───
         callvalue                              // [value, to]
         dup1                                   // [value, value, to]
-        [FEE_BPS] mul                          // [value*50, value, to]
-        [BPS_DENOMINATOR] swap1 div            // [fee, value, to]
+        0xc8 swap1 div                         // [floor(value / 200), value, to]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, value, to]
@@ -333,6 +356,7 @@
     // NO pause check — emergency withdraw capability
     do_sweep_token:
         pop
+        0x24 calldatasize lt fail jumpi        // require token argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -341,7 +365,9 @@
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
 
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr fail jumpi        // reject non-canonical address
         dup1 iszero fail jumpi
+        dup1 extcodesize iszero fail jumpi    // token must be deployed code
 
         // ─── Call balanceOf(address(this)) ───
         0x70a08231 0xe0 shl 0x00 mstore        // balanceOf selector
@@ -350,6 +376,7 @@
         dup5                                   // [token] (pos 5)
         gas staticcall                         // [success, token]
         iszero fail jumpi
+        0x20 returndatasize lt fail jumpi      // balanceOf must return at least one ABI word
         // Stack: [token]
 
         0x80 mload                             // [balance, token]
@@ -365,6 +392,14 @@
         dup7                                   // [token] (pos 7)
         gas call                               // [success, balance, token]
         iszero fail jumpi
+        // Optional ERC-20 return: empty is accepted; non-empty must be ABI true.
+        returndatasize dup1 iszero st_empty jumpi
+        0x20 swap1 lt fail jumpi
+        0x80 mload 0x01 eq iszero fail jumpi
+        st_done jump
+        st_empty:
+        pop
+        st_done:
         // Stack: [balance, token]
 
         // Emit Swept(token, amount)
@@ -380,12 +415,13 @@
     // ═══════════════ setPaused (admin) ═══════════════
     do_set_paused:
         pop
+        0x24 calldatasize lt fail jumpi        // require bool argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
 
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
-        0x04 calldataload [PAUSED_SLOT] sstore
+        0x04 calldataload dup1 0x01 swap1 gt fail jumpi [PAUSED_SLOT] sstore
 
         // Emit SetPaused(status)
         0x04 calldataload 0x00 mstore
@@ -399,12 +435,13 @@
     // ═══════════════ setWhitelistEnabled (admin) ═══════════════
     do_set_whitelist_enabled:
         pop
+        0x24 calldatasize lt fail jumpi        // require bool argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
 
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
-        0x04 calldataload [WHITELIST_ENABLED_SLOT] sstore
+        0x04 calldataload dup1 0x01 swap1 gt fail jumpi [WHITELIST_ENABLED_SLOT] sstore
 
         // Emit SetWhitelistEnabled(status)
         0x04 calldataload 0x00 mstore
@@ -420,6 +457,7 @@
     //   0x04: token | 0x24: status (0 or 1)
     do_whitelist_token:
         pop
+        0x44 calldatasize lt fail jumpi        // require address and bool arguments
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -427,14 +465,17 @@
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
 
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr fail jumpi        // reject non-canonical address
         dup1 iszero fail jumpi                 // no zero address
+        0x24 calldataload dup1 0x01 swap1 gt fail jumpi // bool must be exactly 0 or 1
+        pop
 
         // Compute mapping slot = keccak256(token || WHITELIST_MAPPING_SLOT)
         0x00 mstore                            // mem[0x00] = token
         [WHITELIST_MAPPING_SLOT] 0x20 mstore
         0x40 0x00 sha3                         // [mapSlot]
 
-        // Store status
+        // Store status (already validated as canonical bool)
         0x24 calldataload swap1 sstore
 
         // Emit TokenWhitelistUpdated(token, status)
@@ -450,6 +491,7 @@
     // ═══════════════ setMaxFee (admin) ═══════════════
     do_set_max_fee:
         pop
+        0x24 calldatasize lt fail jumpi        // require maxFee argument
 
         // ─── Nonpayable guard ───
         callvalue fail jumpi
@@ -491,8 +533,10 @@
 
     do_is_whitelisted:
         pop
+        0x24 calldatasize lt fail jumpi        // require token argument
         callvalue fail jumpi
         0x04 calldataload
+        dup1 0xa0 shr fail jumpi        // reject non-canonical address
         0x00 mstore
         [WHITELIST_MAPPING_SLOT] 0x20 mstore
         0x40 0x00 sha3
