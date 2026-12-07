@@ -1,7 +1,7 @@
 [profile.default]
-src = "."
-out = "out"
+src = "src"
 test = "test"
+out = "out"
 libs = ["lib"]
 evm_version = "cancun"
 fs_permissions = [{ access = "read", path = "./" }]
