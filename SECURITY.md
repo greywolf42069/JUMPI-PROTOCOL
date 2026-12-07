@@ -4,7 +4,7 @@
 
 Reviewed the public `main` snapshot at commit `65e172b29cef78f40423a3eabe7789b008afc37f`:
 
-- `JumpiProtocol.huff` (22,996 bytes)
+- `JumpiProtocol.huff` (21,996 bytes)
 - `test/JumpiProtocol.t.sol` (52,025 bytes)
 - `README.md`
 - `foundry.toml`, `.gitignore`, and `bytecode.txt`
@@ -67,3 +67,11 @@ The README describes routing "any ERC20" and the whitelist as protection against
 ## Release posture
 
 Do not describe this snapshot as audited or production-ready. The findings above are source-supported issues or release-evidence gaps, not proof of an exploitable deployed instance. No deployed address, chain, verified runtime bytecode, or live state was supplied in this review. Fixes should be made on a review branch, compiled from source, and validated against adversarial tests before merge or deployment.
+
+
+### JUMP-007 — Documented EVM target does not match compiler support
+**Severity: Low (deployment compatibility / release documentation)**
+
+The README claims a Cancun target. The pinned Huff compiler's EVM version parser only recognizes `paris` and `shanghai`; unrecognized values silently fall back to its default, Shanghai. The checked-in initcode begins with `PUSH0` (`0x5f`), so the artifact requires Shanghai-or-later semantics, but there is no Cancun-specific code-generation guarantee.
+
+**Required remediation:** document Shanghai as the actual compiler target, pass `--evm-version shanghai` explicitly, and test deployment against the intended chain's hardfork configuration. Do not label the artifact Cancun-targeted unless a compiler that explicitly supports Cancun is adopted and its output is independently reviewed.
