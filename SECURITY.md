@@ -23,7 +23,7 @@ In `JumpiProtocol.huff`, both `transferFrom` calls in `routeToken` check only th
 ### JUMP-002 — Fee multiplication can overflow for large token amounts
 **Severity: Medium**
 
-The token and ETH fee paths calculate `amount * 50 / 10000` using EVM `MUL`, which wraps modulo 2^256. Huff does not add Solidity's checked-arithmetic semantics. For token amounts above `floor((2^256-1)/50)`, the intermediate product wraps and the computed fee can be far below the intended 0.5%.
+The original token and ETH fee paths calculated `amount * 50 / 10000` using EVM `MUL`, which wraps modulo 2^256. Huff does not add Solidity's checked-arithmetic semantics. For token amounts above `floor((2^256-1)/50)`, the intermediate product wraps and the computed fee can be far below the intended 0.5%. The audit branch now changes the source calculation to `floor(amount / 200)`, which is mathematically equivalent for all uint256 values and avoids the overflowing intermediate. This source change has not yet been compiled into `bytecode.txt` or executed in Foundry.
 
 The ratio is exactly `1/200`, so `amount / 200` computes the same floor-rounded fee without an overflowing intermediate. Apply consistently to both token amount and `CALLVALUE` paths, then add boundary tests around the largest safe multiplication and `type(uint256).max`.
 
