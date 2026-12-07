@@ -1605,6 +1605,15 @@ contract JumpiProtocolTest is Test {
         assertFalse(success, "router accepted ERC20 transferFrom returning false");
     }
 
+    function test_security_routeTokenToRouter_reverts() public {
+        vm.prank(alice);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.routeToken.selector, address(token), address(protocol), 1_000)
+        );
+        assertFalse(success, "router must not accept itself as token recipient");
+        assertEq(token.balanceOf(address(protocol)), 0);
+    }
+
     function test_security_eoaToken_reverts() public {
         address eoaToken = address(0xBEEF);
         vm.prank(alice);
