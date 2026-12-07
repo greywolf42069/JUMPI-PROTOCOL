@@ -170,7 +170,7 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 | # | Test | Verifies |
 |---|------|----------|
 | 1 | `test_routeToken_basic` | Happy path returns true |
-| 2 | `test_routeToken_correctFee` | Fee = amount * 50 / 10000 |
+| 2 | `test_routeToken_correctFee` | Fee = floor(amount / 200) |
 | 3 | `test_routeToken_correctNet` | Net = amount - fee |
 | 4 | `test_routeToken_callerDeducted` | Caller loses exact amount |
 | 5 | `test_routeToken_zeroToken_reverts` | token = address(0) reverts |
