@@ -11,7 +11,7 @@
 // Slot 0x00: feeRecipient (deployer address, immutable after constructor)
 // Slot 0x01: paused (0 = active, 1 = paused)
 // Slot 0x02: reentrancy lock (0 = unlocked, 1 = locked)
-// Slot 0x03: maxFeeWei (maximum fee per tx in wei, 0 = no cap)
+// Slot 0x03: maxFee (maximum raw fee units per tx; ETH wei / ERC-20 base units; 0 = no cap)
 // Slot 0x04: whitelistEnabled (0 = all tokens allowed, 1 = whitelist only)
 // Slot 0x05: self (contract address, for delegatecall guard)
 // Mapping root 0x06: tokenWhitelist[token] => bool (0/1)
@@ -26,7 +26,7 @@
 
 // Fee: 50 basis points = 0.5%
 // fee = floor(amount / 200); exact 0.5% without intermediate overflow
-// Minimum fee-bearing amount: 200 wei (below this, fee rounds to 0)
+// Minimum fee-bearing amount: 200 base units (wei for ETH; token units for ERC-20)
 #define constant FEE_BPS = 0x32
 
 // ══════════════════════════════════════════════════════════════
