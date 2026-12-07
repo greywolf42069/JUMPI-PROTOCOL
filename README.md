@@ -141,7 +141,7 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 
 ## Historical Regression Test Inventory (not a Security Audit)
 
-The 121-test count below is a historical baseline, not a current executed count. Four adversarial regression tests have since been added on the audit branch; they have not yet been run and are expected to fail against the existing bytecode until the source fixes land. The harness deploys `bytecode.txt`; run `bash scripts/check-bytecode.sh` before `forge test` to verify source/artifact parity. See [SECURITY.md](SECURITY.md) for findings and release checks.
+The 121-test count below is a historical baseline, not a current executed count. Five adversarial regression tests have since been added on the audit branch; they have not yet been run and are expected to fail against the existing bytecode until the source fixes land. The harness deploys `bytecode.txt`; run `bash scripts/check-bytecode.sh` before `forge test` to verify source/artifact parity. See [SECURITY.md](SECURITY.md) for findings and release checks.
 
 **121 tests. 0 failures. 256 fuzz runs.**
 
