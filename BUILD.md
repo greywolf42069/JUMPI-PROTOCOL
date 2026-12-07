@@ -32,7 +32,7 @@ The dependency is test-only.
 ## Compile and verify the checked-in deployment artifact
 
 ```sh
-./scripts/check-bytecode.sh
+bash scripts/check-bytecode.sh
 ```
 
 The script compiles `JumpiProtocol.huff` with the Cancun EVM target using
