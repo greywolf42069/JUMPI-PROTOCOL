@@ -197,7 +197,7 @@
         returndatasize dup1 iszero rt_tf1_empty jumpi
         0x20 swap1 lt fail jumpi
         0x80 mload 0x01 eq iszero fail jumpi
-        jump rt_tf1_done
+        rt_tf1_done jump
         rt_tf1_empty:
         pop
         rt_tf1_done:
@@ -220,7 +220,7 @@
         returndatasize dup1 iszero rt_tf2_empty jumpi
         0x20 swap1 lt fail jumpi
         0x80 mload 0x01 eq iszero fail jumpi
-        jump rt_tf2_done
+        rt_tf2_done jump
         rt_tf2_empty:
         pop
         rt_tf2_done:
@@ -396,7 +396,7 @@
         returndatasize dup1 iszero st_empty jumpi
         0x20 swap1 lt fail jumpi
         0x80 mload 0x01 eq iszero fail jumpi
-        jump st_done
+        st_done jump
         st_empty:
         pop
         st_done:
