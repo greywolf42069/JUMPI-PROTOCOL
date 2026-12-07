@@ -9,7 +9,7 @@ This repository targets the Rust Huff compiler `huffc 0.3.2` from
 f1bb83a32198294109daea6ae5c34600eef188db
 ```
 
-The upstream repository was archived on 2026-09-30. Do not install the
+The upstream repository was archived on 2026-09-30. Its final compiler supports only Paris and Shanghai; unrecognized EVM target strings fall back to Shanghai. Do not install the
 unrelated legacy TypeScript `huffc` package, and do not use the historical
 `get.huff.sh` installer domain. Build the compiler from the pinned Git
 revision as shown below.
@@ -35,7 +35,7 @@ The dependency is test-only.
 bash scripts/check-bytecode.sh
 ```
 
-The script compiles `JumpiProtocol.huff` with the Cancun EVM target using
+The script compiles `JumpiProtocol.huff` with the Shanghai EVM target using
 the pinned compiler version and compares the compiler's complete deployment
 bytecode against `bytecode.txt`. It fails closed on a missing compiler,
 wrong compiler version, non-hex output, or any byte mismatch.
