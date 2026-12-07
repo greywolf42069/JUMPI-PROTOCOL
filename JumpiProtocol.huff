@@ -196,7 +196,6 @@
         // non-empty data must contain a canonical ABI true word.
         returndatasize dup1 iszero rt_tf1_empty jumpi
         0x20 swap1 lt fail jumpi
-        pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump rt_tf1_done
         rt_tf1_empty:
@@ -220,7 +219,6 @@
         // non-empty data must contain a canonical ABI true word.
         returndatasize dup1 iszero rt_tf2_empty jumpi
         0x20 swap1 lt fail jumpi
-        pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump rt_tf2_done
         rt_tf2_empty:
@@ -397,7 +395,6 @@
         // Optional ERC-20 return: empty is accepted; non-empty must be ABI true.
         returndatasize dup1 iszero st_empty jumpi
         0x20 swap1 lt fail jumpi
-        pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump st_done
         st_empty:
