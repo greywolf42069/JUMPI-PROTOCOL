@@ -151,10 +151,9 @@
         rt_skip_wl:
         // Stack: [amount, to, token]
 
-        // ─── Compute fee = amount * FEE_BPS / BPS_DENOMINATOR ───
+        // ─── Compute fee = floor(amount / 200) ───
         dup1                                   // [amount, amount, to, token]
-        [FEE_BPS] mul                          // [amount*50, amount, to, token]
-        0xc8 swap1 div                          // [floor(amount / 200), amount, to, token]
+        0xc8 swap1 div                         // [floor(amount / 200), amount, to, token]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, amount, to, token]
@@ -243,11 +242,10 @@
         callvalue iszero fail jumpi            // must send ETH
         // Stack: [to]
 
-        // ─── Compute fee = callvalue * 50 / 10000 ───
+        // ─── Compute fee = floor(callvalue / 200) ───
         callvalue                              // [value, to]
         dup1                                   // [value, value, to]
-        [FEE_BPS] mul                          // [value*50, value, to]
-        0xc8 swap1 div                          // [floor(value / 200), value, to]
+        0xc8 swap1 div                         // [floor(value / 200), value, to]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, value, to]
