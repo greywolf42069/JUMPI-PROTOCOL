@@ -25,10 +25,9 @@
 #define constant WHITELIST_MAPPING_SLOT  = 0x06
 
 // Fee: 50 basis points = 0.5%
-// fee = amount * 50 / 10000
+// fee = floor(amount / 200); exact 0.5% without intermediate overflow
 // Minimum fee-bearing amount: 200 wei (below this, fee rounds to 0)
 #define constant FEE_BPS = 0x32
-#define constant BPS_DENOMINATOR = 0x2710
 
 // ══════════════════════════════════════════════════════════════
 // FUNCTION SIGNATURES
@@ -155,7 +154,7 @@
         // ─── Compute fee = amount * FEE_BPS / BPS_DENOMINATOR ───
         dup1                                   // [amount, amount, to, token]
         [FEE_BPS] mul                          // [amount*50, amount, to, token]
-        [BPS_DENOMINATOR] swap1 div            // [fee, amount, to, token]
+        0xc8 swap1 div                          // [floor(amount / 200), amount, to, token]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, amount, to, token]
@@ -248,7 +247,7 @@
         callvalue                              // [value, to]
         dup1                                   // [value, value, to]
         [FEE_BPS] mul                          // [value*50, value, to]
-        [BPS_DENOMINATOR] swap1 div            // [fee, value, to]
+        0xc8 swap1 div                          // [floor(value / 200), value, to]
 
         // ─── Cap fee if maxFee > 0 and fee > maxFee ───
         [MAX_FEE_SLOT] sload                   // [maxFee, fee, value, to]
