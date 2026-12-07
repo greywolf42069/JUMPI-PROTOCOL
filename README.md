@@ -89,7 +89,7 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 | `BPS_DENOMINATOR` | `0x2710` | 10000 | Standard basis point denominator |
 | Min fee-bearing amount | — | 200 wei | Below this, fee rounds to 0 (integer division) |
 
-**Formula:** `fee = min(amount * 50 / 10000, maxFee)` (when maxFee > 0)
+**Formula:** `fee = min(floor(amount / 200), maxFee)` (when maxFee > 0). Note that `maxFee` is applied as raw token units on ERC-20 routes and wei on ETH routes; it is not a cross-asset value cap.. Note that `maxFee` is applied as raw token units on ERC-20 routes and wei on ETH routes; it is not a cross-asset value cap.
 
 ---
 
