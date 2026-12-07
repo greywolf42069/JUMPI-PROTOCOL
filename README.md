@@ -26,14 +26,14 @@ JUMPI Protocol is a minimalist transfer router written in pure Huff assembly. An
 1. Caller approves JUMPI Protocol for `amount` on any ERC20 token
 2. Calls `routeToken(token, recipient, amount)`
 3. Contract checks: reentrancy lock, pause, whitelist (if enabled)
-4. Computes fee = `amount * 50 / 10000` (0.5%), capped by maxFee if set
+4. Computes fee = `floor(amount / 200)` (0.5%), capped by maxFee if set
 5. Executes `transferFrom(caller, recipient, net)` — recipient gets 99.5%
 6. Executes `transferFrom(caller, feeRecipient, fee)` — deployer gets 0.5%
 
 ### ETH Routing (`routeETH`)
 1. Caller sends ETH with `routeETH{value: amount}(recipient)`
 2. Contract checks: reentrancy lock, pause
-3. Computes fee = `msg.value * 50 / 10000`, capped by maxFee if set
+3. Computes fee = `floor(msg.value / 200)`, capped by maxFee if set
 4. Sends `net` ETH to recipient via CALL
 5. Fee stays in contract balance (swept later by deployer)
 
@@ -57,7 +57,7 @@ Deployer can pause all routing. `setPaused(true)` stops `routeToken` and `routeE
 Deployer can enable a whitelist. When enabled, only whitelisted tokens can be routed. ETH routing is unaffected. Restricts routing to tokens explicitly approved by the deployer. A whitelist is a trust decision, not proof that a token is safe, immutable, or standards-compliant.
 
 ### 4. Fee Cap (maxFee)
-Deployer can set a maximum fee per transaction in wei. If computed fee exceeds maxFee, the fee is capped. `maxFee = 0` means no cap (default).
+Deployer can set a maximum fee per transaction. The cap is raw token base units on ERC-20 routes and wei on ETH routes; one global scalar is not comparable across assets. `maxFee = 0` means no cap (default).
 
 ### 5. Delegatecall Protection
 Contract stores its own address in constructor. On every call, checks `address == storedSelf`. Delegatecall changes `address` to the caller's context — mismatch → revert.
@@ -74,7 +74,7 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 | `0x00` | `feeRecipient` (deployer, immutable) |
 | `0x01` | `paused` (0 = active, 1 = paused) |
 | `0x02` | `lock` (reentrancy, 0 = unlocked, 1 = locked) |
-| `0x03` | `maxFeeWei` (0 = no cap) |
+| `0x03` | `maxFee` (raw token units for ERC-20 routes; wei for ETH routes; 0 = no cap) |
 | `0x04` | `whitelistEnabled` (0 = all tokens, 1 = whitelist only) |
 | `0x05` | `self` (contract address, for delegatecall guard) |
 | `0x06` | `tokenWhitelist[token]` mapping root |
@@ -86,10 +86,10 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 | Constant | Hex | Decimal | Meaning |
 |----------|-----|---------|---------|
 | `FEE_BPS` | `0x32` | 50 | 50 basis points = 0.5% |
-| `BPS_DENOMINATOR` | `0x2710` | 10000 | Standard basis point denominator |
-| Min fee-bearing amount | — | 200 wei | Below this, fee rounds to 0 (integer division) |
+| Fee divisor | `0xc8` | 200 | Divide amount by 200 for 0.5% (overflow-safe) |
+| Min fee-bearing amount | — | 200 base units | ETH: wei; ERC-20: token's smallest unit |
 
-**Formula:** `fee = min(floor(amount / 200), maxFee)` (when maxFee > 0). Note that `maxFee` is applied as raw token units on ERC-20 routes and wei on ETH routes; it is not a cross-asset value cap.. Note that `maxFee` is applied as raw token units on ERC-20 routes and wei on ETH routes; it is not a cross-asset value cap.
+**Formula:** `fee = min(floor(amount / 200), maxFee)` (when `maxFee > 0`). The cap is denominated in raw units of the routed asset, not a cross-asset value.
 
 ---
 
@@ -401,7 +401,7 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 
 ### Bug 4: Zero-Fee `transferFrom` Breaks Tokens That Reject Zero Amounts (LOW) — v2.1
 
-**Problem:** When routing amounts below 200 units (where `amount * 50 / 10000` truncates to 0), the protocol still executed a second `transferFrom(caller, feeRecipient, 0)`. Tokens that enforce `require(amount > 0)` on transfers — including BNT, LEND, and several governance tokens — would always revert for these small amounts, making them unroutable even when whitelisted.
+**Problem:** When routing amounts below 200 units (where `floor(amount / 200)` truncates to 0), the protocol still executed a second `transferFrom(caller, feeRecipient, 0)`. Tokens that enforce `require(amount > 0)` on transfers — including BNT, LEND, and several governance tokens — would always revert for these small amounts, making them unroutable even when whitelisted.
 
 **Fix:** Added `dup2 iszero rt_skip_fee jumpi` before Call 2. When `effective_fee == 0`, the fee transfer is skipped entirely and execution jumps directly to event emission.
 
@@ -419,8 +419,8 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 - **Token whitelist** — optional allowlist restricts routing to deployer-approved token addresses. It does not neutralize malicious, upgradeable, fee-on-transfer, rebasing, or callback-capable token behavior. ETH routing is never affected.
 - **Fee cap** — deployer can set per-tx maximum fee. Protects users from excessive fees on large amounts.
 - **Nonpayable enforcement** — every function except `routeETH` has an explicit `callvalue fail jumpi` guard. ETH sent to any nonpayable function reverts immediately; no funds can be silently captured.
-- **Zero-fee skip** — when `effective_fee == 0` (amounts < 200 wei), the second `transferFrom` to the fee recipient is skipped. Tokens that revert on zero-amount transfers remain fully routable for small amounts.
-- **Integer division truncation** — amounts < 200 wei produce 0 fee. By design.
+- **Zero-fee skip** — when `effective_fee == 0` (amounts < 200 base units), the second `transferFrom` to the fee recipient is skipped. Tokens that revert on zero-amount transfers remain fully routable for small amounts.
+- **Integer division truncation** — amounts < 200 base units produce 0 fee. By design.
 - **Deployer is permanent** — no admin transfer. Slot 0 is immutable after constructor.
 - **No receive/fallback** — contract cannot accept raw ETH transfers.
 
