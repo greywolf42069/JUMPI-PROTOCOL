@@ -16,30 +16,30 @@ This is a source-level review, not a formal audit, not a deployment review, and 
 ### JUMP-001 — ERC-20 calls accept false/malformed return values
 **Severity: Medium (integration correctness; conditional on token behavior)**
 
-In `JumpiProtocol.huff`, both `transferFrom` calls in `routeToken` check only the EVM CALL success bit (`iszero fail jumpi`). They do not inspect `RETURNDATASIZE` or the returned ABI boolean. An ERC-20-like token can return ABI `false` without reverting; the router then emits `TokenRouted` and returns true even though the token reports failure. A token returning malformed data is also not distinguished.
+In the reviewed baseline, both `routeToken` transfer calls and `sweepToken` checked only the EVM CALL success bit. The audit branch now implements optional-return validation at all three transfer call sites: empty data is accepted only after confirming token code exists; non-empty data must be at least 32 bytes and its first word must equal exactly 1. `sweepToken` also rejects short `balanceOf` responses. Regression tests now cover false-return routing, false-return sweeping, short return data, deployed no-return compatibility, and EOA token addresses.
 
-**Required remediation:** define an explicit compatibility policy. For conventional ERC-20 safety, accept either no return data (legacy compatibility) or at least 32 bytes whose first word is exactly 1; reject false, short nonempty, and malformed return data. Apply the same policy to both transfer calls and document it. Add adversarial mocks for false-return, empty-return, short-return, and revert behavior.
+**Status:** source remediation implemented on the audit branch. It is **not verified** until the pinned Huff compiler produces matching bytecode and the Foundry tests pass. The checked-in `bytecode.txt` remains stale.
 
 ### JUMP-002 — Fee multiplication can overflow for large token amounts
 **Severity: Medium**
 
-The original token and ETH fee paths calculated `amount * 50 / 10000` using EVM `MUL`, which wraps modulo 2^256. Huff does not add Solidity's checked-arithmetic semantics. For token amounts above `floor((2^256-1)/50)`, the intermediate product wraps and the computed fee can be far below the intended 0.5%. The audit branch now changes the source calculation to `floor(amount / 200)`, which is mathematically equivalent for all uint256 values and avoids the overflowing intermediate. This source change has not yet been compiled into `bytecode.txt` or executed in Foundry.
+The original token and ETH fee paths multiplied by 50 before dividing by 10,000, allowing EVM multiplication wrap. The audit branch uses `floor(amount / 200)` for both token amount and `CALLVALUE`, which is mathematically equivalent for every uint256 and avoids the intermediate overflow.
 
-The ratio is exactly `1/200`, so `amount / 200` computes the same floor-rounded fee without an overflowing intermediate. Apply consistently to both token amount and `CALLVALUE` paths, then add boundary tests around the largest safe multiplication and `type(uint256).max`.
+**Status:** source remediation implemented and a max-uint256 regression test added. Compiler output and runtime behavior remain unverified because `bytecode.txt` has not been regenerated and Foundry has not been run.
 
 ### JUMP-003 — ABI address words are not canonicalized
 **Severity: Low (whitelist consistency / ABI correctness)**
 
-The dispatcher reads address arguments as full 256-bit words and checks only for zero. EVM CALL truncates a target address to 160 bits, while the whitelist mapping hashes the full calldata word. Consequently, a non-canonical address word with nonzero upper 96 bits can refer to the same low-160-bit token at the CALL boundary but a different whitelist key. Events and ABI address arguments can also carry non-canonical words.
+The baseline accepted full 256-bit words as addresses. The audit branch now rejects nonzero upper 96 bits for routeToken's token and recipient, routeETH's recipient, sweepToken's token, whitelistToken's token, and the isWhitelisted query argument.
 
-**Required remediation:** reject address words with any upper 96 bits set before using them. Apply to token, recipient, whitelist administration, and token sweep inputs. Add raw-calldata tests proving non-canonical token and recipient words revert.
+**Status:** source remediation implemented. A raw-calldata test covers a non-canonical routeToken token word; recipient/admin boundary tests and artifact-backed execution remain outstanding.
 
 ### JUMP-004 — Boolean arguments are stored without ABI validation
 **Severity: Low**
 
-`setPaused`, `setWhitelistEnabled`, and `whitelistToken` store raw calldata words. ABI booleans are restricted to 0 or 1, but arbitrary nonzero values are currently accepted. This can make view functions return non-canonical bool words that strict ABI decoders reject.
+The audit branch now rejects boolean calldata words greater than 1 in `setPaused`, `setWhitelistEnabled`, and `whitelistToken` before storage.
 
-**Required remediation:** require each bool calldata word to be 0 or 1 before storage; add raw-calldata tests for 2 and max uint256.
+**Status:** source remediation implemented; the raw-calldata value-2 regression test is present but not executed. Add a max-uint bool case when local execution is available.
 
 ### JUMP-005 — Build/test provenance is not reproducible from the repository
 **Severity: Medium (release integrity)**
@@ -55,16 +55,26 @@ The README describes routing "any ERC20" and the whitelist as protection against
 
 **Required remediation:** narrow documentation to explicitly supported token semantics. Explain that fee-on-transfer/rebasing/upgradeable tokens may be incompatible unless separately reviewed. Consider balance-delta checks only if the intended token model supports them; those checks are not universally compatible.
 
+### JUMP-009 — Truncated ABI calldata can decode missing arguments as zero
+**Severity: Low (administrative configuration integrity)**
+
+The dispatcher originally checked only that calldata contained a four-byte selector. Since `CALLDATALOAD` zero-pads beyond the end of calldata, an authorized but malformed short call to `setMaxFee` could decode the missing value as zero and remove the fee cap; similarly, short boolean setters could decode to false.
+
+The audit branch now enforces minimum calldata lengths before decoding every argument-bearing selector: 36 bytes for one-word arguments, 68 bytes for two-word arguments, and 100 bytes for `routeToken`'s three arguments. `isWhitelisted` also requires its address argument.
+
+**Status:** source remediation implemented; a truncated `setMaxFee` regression test is present but unexecuted. Extend tests to the other selectors and verify against regenerated bytecode.
+
 ## Adversarial regression tests added on the audit branch
 
-Five regression tests and a purpose-built false-return ERC-20 mock have been added to `test/JumpiProtocol.t.sol` for false-return handling in both routing and sweeping, max-uint fee arithmetic, non-canonical address words, and non-canonical boolean arguments. They have **not** been executed in this environment. They are expected to fail against the current checked-in bytecode until the corresponding Huff fixes are implemented and the deployment artifact is regenerated. No passing test result is claimed.
+Nine security regression tests are now present on the audit branch. They cover false-return routing and sweeping, max-uint fee arithmetic, non-canonical token address words, non-canonical booleans, truncated `setMaxFee` calldata, EOA token rejection, short return data rejection, and successful no-return legacy-token routing. They have **not** been executed. The Solidity harness still deploys `bytecode.txt`, which has not been regenerated from the modified Huff source. No passing test result is claimed.
 
 ## Additional test gaps to add
 
-- False-return, empty-return, short-return, malformed-return, and reverting ERC-20s.
-- Token amount arithmetic at 199, 200, 201, multiplication boundary, and max uint256.
-- Raw calldata with non-canonical address words.
+- Token return-data cases include false, empty, short, and reverting behavior; add explicit malformed-long and oversized-return cases.
+- Token amount arithmetic at 199, 200, 201, and max uint256; add additional cap-boundary fuzzing.
+- Raw calldata with non-canonical recipient and whitelist-admin address words.
 - Raw calldata with bool values 2 and max uint256.
+- Truncated calldata for every argument-bearing selector, not only `setMaxFee`.
 - Reentrant ERC-20 callbacks attempting nested `routeToken` and relevant read/admin paths.
 - Explicit source-to-bytecode reproducibility and deployment/init-code verification.
 
