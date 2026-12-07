@@ -42,6 +42,26 @@ contract MockERC20 {
     }
 }
 
+
+// Adversarial ERC20: returns ABI false without reverting or transferring.
+contract FalseReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(address to, uint256 amount) external {
+        balanceOf[to] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address, address, uint256) external pure returns (bool) {
+        return false;
+    }
+}
+
 // Helper contract that can receive ETH
 contract ETHReceiver {
     receive() external payable {}
