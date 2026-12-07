@@ -1,0 +1,64 @@
+name: Huff source and security tests
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - audit/hardening-2026-12-06
+
+permissions:
+  contents: read
+
+jobs:
+  source-tests:
+    name: Compile Huff source and run Foundry tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pinned Huff compiler
+        run: |
+          cargo install --git https://github.com/huff-language/huff-rs \
+            --rev f1bb83a32198294109daea6ae5c34600eef188db \
+            --locked --force huff_cli
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Install pinned forge-std
+        run: |
+          forge install foundry-rs/forge-std@77041d2ce690e692d6e03cc812b57d1ddaa4d505 --no-commit
+
+      - name: Compile current Huff source for test harness
+        run: |
+          huffc --bytecode --evm-version shanghai JumpiProtocol.huff > bytecode.txt
+          test -s bytecode.txt
+
+      - name: Run Foundry regression and fuzz tests
+        run: forge test -vvv
+
+  artifact-parity:
+    name: Verify checked-in bytecode matches Huff source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pinned Huff compiler
+        run: |
+          cargo install --git https://github.com/huff-language/huff-rs \
+            --rev f1bb83a32198294109daea6ae5c34600eef188db \
+            --locked --force huff_cli
+
+      - name: Check source/artifact parity
+        run: bash scripts/check-bytecode.sh
