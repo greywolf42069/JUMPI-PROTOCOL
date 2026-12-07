@@ -79,3 +79,11 @@ Do not describe this snapshot as audited or production-ready. The findings above
 The README claims a Cancun target. The pinned Huff compiler's EVM version parser only recognizes `paris` and `shanghai`; unrecognized values silently fall back to its default, Shanghai. The checked-in initcode begins with `PUSH0` (`0x5f`), so the artifact requires Shanghai-or-later semantics, but there is no Cancun-specific code-generation guarantee.
 
 **Required remediation:** document Shanghai as the actual compiler target, pass `--evm-version shanghai` explicitly, and test deployment against the intended chain's hardfork configuration. Do not label the artifact Cancun-targeted unless a compiler that explicitly supports Cancun is adopted and its output is independently reviewed.
+
+
+### JUMP-008 — One global fee cap mixes ETH wei and token base units
+**Severity: Medium (economic semantics / user protection)**
+
+The same `MAX_FEE_SLOT` is applied to both ETH fees and ERC-20 fees. The README describes `maxFeeWei` as a wei-denominated cap, but ERC-20 amounts are denominated in each token's base units and can have different decimals. A value that caps an ETH fee in wei does not provide a meaningful or consistent cap for USDC-like 6-decimal assets, 18-decimal assets, or tokens with other decimal conventions. The global cap may be ineffective or unexpectedly restrictive depending on the token.
+
+**Required remediation:** decide and document the intended economics. Prefer a separate per-token raw-unit cap (mapping keyed by token) and an ETH wei cap, or explicitly remove the claim that one global cap is economically comparable across assets. Add tests using tokens with different decimals. Do not imply the existing global cap provides a uniform value-based maximum.
