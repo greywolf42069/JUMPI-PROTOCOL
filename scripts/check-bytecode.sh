@@ -31,6 +31,11 @@ huffc --bytecode --evm-version shanghai "${SOURCE}" > "${TMP}"
 EXPECTED="$(tr -d '[:space:]' < "${ARTIFACT}" | tr '[:upper:]' '[:lower:]')"
 ACTUAL="$(tr -d '[:space:]' < "${TMP}" | tr '[:upper:]' '[:lower:]')"
 
+if [[ -z "${EXPECTED}" ]] || [[ ! "${EXPECTED}" =~ ^[0-9a-f]+$ ]] || (( ${#EXPECTED} % 2 != 0 )); then
+  echo "error: bytecode.txt is not an even-length hexadecimal byte string" >&2
+  exit 1
+fi
+
 if [[ -z "${ACTUAL}" ]] || [[ ! "${ACTUAL}" =~ ^[0-9a-f]+$ ]] || (( ${#ACTUAL} % 2 != 0 )); then
   echo "error: compiler output is not an even-length hexadecimal byte string" >&2
   exit 1
@@ -43,4 +48,4 @@ if [[ "${EXPECTED}" != "${ACTUAL}" ]]; then
   exit 1
 fi
 
-echo "OK: huffc ${EXPECTED_HUFFC_VERSION} / Cancun source bytecode matches bytecode.txt ($(( ${#ACTUAL} / 2 )) bytes)"
+echo "OK: huffc ${EXPECTED_HUFFC_VERSION} / Shanghai source bytecode matches bytecode.txt ($(( ${#ACTUAL} / 2 )) bytes)"
