@@ -11,11 +11,6 @@ if ! command -v huffc >/dev/null 2>&1; then
   exit 127
 fi
 
-if ! command -v forge >/dev/null 2>&1; then
-  echo "error: forge not found; install Foundry before running the build check" >&2
-  exit 127
-fi
-
 VERSION="$(huffc --version 2>&1)"
 if [[ "${VERSION}" != *"${EXPECTED_HUFFC_VERSION}"* ]]; then
   echo "error: expected Huff compiler ${EXPECTED_HUFFC_VERSION}, got: ${VERSION}" >&2
@@ -31,7 +26,7 @@ TMP="$(mktemp)"
 trap 'rm -f "${TMP}"' EXIT
 
 # huffc writes the complete deployment bytecode to stdout with --bytecode.
-huffc --bytecode --evm-version cancun "${SOURCE}" > "${TMP}"
+huffc --bytecode --evm-version shanghai "${SOURCE}" > "${TMP}"
 
 EXPECTED="$(tr -d '[:space:]' < "${ARTIFACT}" | tr '[:upper:]' '[:lower:]')"
 ACTUAL="$(tr -d '[:space:]' < "${TMP}" | tr '[:upper:]' '[:lower:]')"
