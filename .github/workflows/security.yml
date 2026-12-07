@@ -5,7 +5,10 @@ on:
   push:
     branches:
       - main
-      - audit/hardening-2026-12-06
+
+concurrency:
+  group: jumpi-security-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
