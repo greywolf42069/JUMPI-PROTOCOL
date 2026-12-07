@@ -139,7 +139,9 @@ Sweep functions have no pause check. Even if the contract is paused, the deploye
 
 ---
 
-## Engineer's Anvil Audit
+## Historical Regression Test Inventory (not a Security Audit)
+
+The test counts below are historical claims from the repository's prior development. They were not rerun during the 2026-12-06 source review, and the test harness currently deploys `bytecode.txt` rather than compiling `JumpiProtocol.huff`. See [SECURITY.md](SECURITY.md) for the current source-level findings and required release checks.
 
 **121 tests. 0 failures. 256 fuzz runs.**
 
