@@ -138,6 +138,7 @@
         0x24 calldataload                      // [to, token]
         dup1 0xa0 shr iszero fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
+        dup1 address eq fail jumpi             // do not strand tokens at the router itself
         0x44 calldataload                      // [amount, to, token]
         dup1 iszero fail jumpi
 
@@ -265,6 +266,7 @@
         0x04 calldataload                      // [to]
         dup1 0xa0 shr iszero fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
+        dup1 address eq fail jumpi             // self-recipient has no receive/fallback path
         callvalue iszero fail jumpi            // must send ETH
         // Stack: [to]
 
