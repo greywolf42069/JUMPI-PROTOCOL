@@ -10,7 +10,7 @@ Pure Huff • Callable by anyone • Deployer reaps 0.5% of every transfer
 
 ## What Is This?
 
-JUMPI Protocol is a minimalist transfer router written in pure Huff assembly. Anyone can call it to route ERC20 tokens or ETH — the contract automatically skims a 0.5% fee to the deployer on every transfer.
+JUMPI Protocol is a minimalist transfer router written in pure Huff assembly. Anyone can call it to route compatible ERC20 tokens or ETH — the contract automatically skims a 0.5% fee to the deployer on every transfer. Token compatibility is not universal; see the token-behavior limitations below.
 
 **v2.0** adds six hardened safety features: reentrancy guard, pause, token whitelist, fee cap, delegatecall protection, and emergency withdraw.
 
@@ -54,7 +54,7 @@ Storage-based mutex lock. Set on entry to `routeToken`/`routeETH`, cleared befor
 Deployer can pause all routing. `setPaused(true)` stops `routeToken` and `routeETH`. Sweep functions bypass pause (emergency withdraw). View functions work normally when paused.
 
 ### 3. Token Whitelist
-Deployer can enable a whitelist. When enabled, only whitelisted tokens can be routed. ETH routing is unaffected. Prevents malicious token contracts from being routed through the protocol.
+Deployer can enable a whitelist. When enabled, only whitelisted tokens can be routed. ETH routing is unaffected. Restricts routing to tokens explicitly approved by the deployer. A whitelist is a trust decision, not proof that a token is safe, immutable, or standards-compliant.
 
 ### 4. Fee Cap (maxFee)
 Deployer can set a maximum fee per transaction in wei. If computed fee exceeds maxFee, the fee is capped. `maxFee = 0` means no cap (default).
@@ -411,10 +411,12 @@ Ran 121 tests for test/JumpiProtocol.t.sol:JumpiProtocolTest
 
 ## Security Notes
 
+- **Token compatibility** — route only tokens whose transfer semantics have been reviewed. Fee-on-transfer, rebasing, blacklistable, upgradeable, and callback-capable tokens may violate nominal amount/event assumptions. The router does not establish token immutability or verify recipient balance deltas.
+
 - **Reentrancy guard** — storage-based mutex on `routeToken` and `routeETH`. Revert automatically releases the lock.
 - **Delegatecall protection** — `address` vs stored self check at top of dispatcher. Cannot be used as implementation behind a proxy.
 - **Pause** — deployer-only kill switch. Sweep functions bypass pause for emergency fund recovery.
-- **Token whitelist** — optional allowlist prevents malicious tokens. ETH routing is never affected.
+- **Token whitelist** — optional allowlist restricts routing to deployer-approved token addresses. It does not neutralize malicious, upgradeable, fee-on-transfer, rebasing, or callback-capable token behavior. ETH routing is never affected.
 - **Fee cap** — deployer can set per-tx maximum fee. Protects users from excessive fees on large amounts.
 - **Nonpayable enforcement** — every function except `routeETH` has an explicit `callvalue fail jumpi` guard. ETH sent to any nonpayable function reverts immediately; no funds can be silently captured.
 - **Zero-fee skip** — when `effective_fee == 0` (amounts < 200 wei), the second `transferFrom` to the fee recipient is skipped. Tokens that revert on zero-amount transfers remain fully routable for small amounts.
