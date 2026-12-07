@@ -193,7 +193,7 @@
         // Optional ERC-20 return: empty is accepted for deployed token code;
         // non-empty data must contain a canonical ABI true word.
         returndatasize dup1 iszero rt_tf1_empty jumpi
-        0x20 lt fail jumpi
+        0x20 swap1 lt fail jumpi
         pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump rt_tf1_done
@@ -217,7 +217,7 @@
         // Optional ERC-20 return: empty is accepted for deployed token code;
         // non-empty data must contain a canonical ABI true word.
         returndatasize dup1 iszero rt_tf2_empty jumpi
-        0x20 lt fail jumpi
+        0x20 swap1 lt fail jumpi
         pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump rt_tf2_done
@@ -261,6 +261,7 @@
         [PAUSED_SLOT] sload fail jumpi
 
         0x04 calldataload                      // [to]
+        dup1 0xa0 shr iszero fail jumpi        // reject non-canonical recipient
         dup1 iszero fail jumpi
         callvalue iszero fail jumpi            // must send ETH
         // Stack: [to]
@@ -390,7 +391,7 @@
         iszero fail jumpi
         // Optional ERC-20 return: empty is accepted; non-empty must be ABI true.
         returndatasize dup1 iszero st_empty jumpi
-        0x20 lt fail jumpi
+        0x20 swap1 lt fail jumpi
         pop
         0x80 mload 0x01 eq iszero fail jumpi
         jump st_done
@@ -417,7 +418,7 @@
         callvalue fail jumpi
 
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
-        0x04 calldataload [PAUSED_SLOT] sstore
+        0x04 calldataload dup1 0x01 gt fail jumpi [PAUSED_SLOT] sstore
 
         // Emit SetPaused(status)
         0x04 calldataload 0x00 mstore
@@ -436,7 +437,7 @@
         callvalue fail jumpi
 
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
-        0x04 calldataload [WHITELIST_ENABLED_SLOT] sstore
+        0x04 calldataload dup1 0x01 gt fail jumpi [WHITELIST_ENABLED_SLOT] sstore
 
         // Emit SetWhitelistEnabled(status)
         0x04 calldataload 0x00 mstore
@@ -459,14 +460,17 @@
         [FEE_RECIPIENT_SLOT] sload caller eq iszero fail jumpi
 
         0x04 calldataload                      // [token]
+        dup1 0xa0 shr iszero fail jumpi        // reject non-canonical address
         dup1 iszero fail jumpi                 // no zero address
+        0x24 calldataload dup1 0x01 gt fail jumpi // bool must be exactly 0 or 1
+        pop
 
         // Compute mapping slot = keccak256(token || WHITELIST_MAPPING_SLOT)
         0x00 mstore                            // mem[0x00] = token
         [WHITELIST_MAPPING_SLOT] 0x20 mstore
         0x40 0x00 sha3                         // [mapSlot]
 
-        // Store status
+        // Store status (already validated as canonical bool)
         0x24 calldataload swap1 sstore
 
         // Emit TokenWhitelistUpdated(token, status)
