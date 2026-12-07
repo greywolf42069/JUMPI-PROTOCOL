@@ -60,6 +60,10 @@ contract FalseReturnToken {
     function transferFrom(address, address, uint256) external pure returns (bool) {
         return false;
     }
+
+    function transfer(address, uint256) external pure returns (bool) {
+        return false;
+    }
 }
 
 // Helper contract that can receive ETH
@@ -1596,6 +1600,20 @@ contract JumpiProtocolTest is Test {
             abi.encodeWithSelector(IJumpiProtocol.setPaused.selector, uint256(2))
         );
         assertFalse(success, "ABI bool values other than 0 or 1 must be rejected");
+    }
+
+
+    function test_security_falseReturnSweepToken_mustRevert() public {
+        FalseReturnToken adversarial = new FalseReturnToken();
+        adversarial.mint(address(protocol), 1_000);
+
+        vm.prank(deployer);
+        (bool success,) = address(protocol).call(
+            abi.encodeWithSelector(IJumpiProtocol.sweepToken.selector, address(adversarial))
+        );
+
+        assertFalse(success, "sweepToken accepted ERC20 transfer returning false");
+        assertEq(adversarial.balanceOf(address(protocol)), 1_000, "failed sweep must not report success");
     }
 
 }
